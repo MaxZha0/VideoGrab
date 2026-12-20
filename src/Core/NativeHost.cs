@@ -61,7 +61,7 @@ namespace VideoGrab.Core
                 if (action == "ping")
                 {
                     resp["ok"] = true;
-                    resp["version"] = "1.0.0";
+                    resp["version"] = typeof(NativeHost).Assembly.GetName().Version.ToString(3);
                     return MiniJson.Serialize(resp);
                 }
                 if (action == "download")

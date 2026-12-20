@@ -13,8 +13,8 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>0.0.1</Version>
-    <FileVersion>0.0.1.0</FileVersion>
+    <Version>0.0.2</Version>
+    <FileVersion>0.0.2.0</FileVersion>
     <AssemblyTitle>VideoGrab - 多平台视频下载工具</AssemblyTitle>
     <Product>VideoGrab</Product>
     <Company>VideoGrab</Company>

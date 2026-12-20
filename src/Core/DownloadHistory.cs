@@ -68,6 +68,18 @@ namespace VideoGrab.Core
             Save(list);
         }
 
+        public static void Delete(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            string u = url.Trim();
+            List<DownloadHistoryEntry> list = Load();
+            int removed = list.RemoveAll(delegate(DownloadHistoryEntry e)
+            {
+                return string.Equals(e.Url, u, StringComparison.OrdinalIgnoreCase);
+            });
+            if (removed > 0) Save(list);
+        }
+
         public static void Clear()
         {
             Save(new List<DownloadHistoryEntry>());

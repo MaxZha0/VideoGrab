@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VideoGrab 下载助手",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "在支持的视频页面显示下载按钮，一键调用本地 VideoGrab 下载",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyNGWj+SmusX0/+82OCP1WCkBgVZRsiZ480RrG1Vso+lo/f3eXXluAtnA0PAVhgzZDJFQgxMG+7bdGN3ES9fLMlTKjsnL+gLmhqHAAaL/dNLeXWgF2ztVEvYlsxyyYUb8g/XtQKPnSWjaNOmOMdFQNpHFfjPMw0vJH25c43vh1fCMqAnU6LtZnSlyx+SpHvmJIeSi7J9mhlua2PYz353HE7jOYjZ17W+/El9Jh1YmrZ4y7ds5VLkDFYOYGWnhu8giJDyHnkbndXb41KcQHQCYO77zDBlcvEhG883uYCA7n0AWjwBV7Dc1kVvvdkO7dqK9uXfGerm7QHlZSO2xajKUhwIDAQAB",
   "permissions": ["nativeMessaging", "activeTab"],

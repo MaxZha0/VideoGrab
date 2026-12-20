@@ -12,6 +12,7 @@ namespace VideoGrab.UI
     {
         private readonly RoundedPanel _card;
         private readonly HistoryListView _list;
+        private bool _hoverClear;
 
         public event Action<string> ExtractRequested;
 
@@ -27,6 +28,12 @@ namespace VideoGrab.UI
             {
                 var h = ExtractRequested;
                 if (h != null) h(url);
+            };
+            _list.DeleteRequested += delegate(string url)
+            {
+                DownloadHistoryStore.Delete(url);
+                _list.RemoveEntry(url);
+                Invalidate();
             };
             _card.Controls.Add(_list);
             Controls.Add(_card);
@@ -68,20 +75,68 @@ namespace VideoGrab.UI
                 Color.FromArgb(17, 24, 39), Color.White, Theme.LeftVC);
 
             int count = _list.EntryCount;
+            Rectangle clearRect = ClearButtonRect();
             if (count > 0)
             {
                 string s = "共 " + count + " 条记录";
                 Size sz = Theme.Measure(s, Theme.F(9f));
-                Theme.Text(g, s, Theme.F(9f), new Rectangle(W - Theme.S(20) - sz.Width - Theme.S(4), 0, sz.Width + Theme.S(4), Theme.S(64)),
+                Theme.Text(g, s, Theme.F(9f), new Rectangle(clearRect.X - Theme.S(14) - sz.Width - Theme.S(4), 0, sz.Width + Theme.S(4), Theme.S(64)),
                     Theme.TextMuted, Color.White, Theme.RightVC);
             }
+
+            Color clearBg = count == 0
+                ? Color.FromArgb(252, 165, 165)
+                : (_hoverClear ? Color.FromArgb(220, 38, 38) : Theme.Danger);
+            Theme.FillRound(g, clearRect, Theme.SF(8), clearBg);
+            Theme.Text(g, "全部删除", Theme.F(9.5f, true), clearRect, Color.White, clearBg, Theme.CenterVC);
+        }
+
+        private Rectangle ClearButtonRect()
+        {
+            int w = Theme.S(96), h = Theme.S(32);
+            return new Rectangle(Math.Max(0, Width - Theme.S(20) - w), (Theme.S(64) - h) / 2, w, h);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool hover = _list.EntryCount > 0 && ClearButtonRect().Contains(e.Location);
+            if (hover != _hoverClear)
+            {
+                _hoverClear = hover;
+                Cursor = hover ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hoverClear)
+            {
+                _hoverClear = false;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            if (_list.EntryCount == 0 || !ClearButtonRect().Contains(e.Location)) return;
+            DownloadHistoryStore.Clear();
+            _list.SetEntries(new List<DownloadHistoryEntry>());
+            _hoverClear = false;
+            Cursor = Cursors.Default;
+            Invalidate();
         }
     }
 
-    /// <summary>自绘历史列表：标题 + 链接 + 右侧「再次提取」按钮，支持滚轮滚动。</summary>
+    /// <summary>自绘历史列表：标题 + 链接 + 下载时间 + 右侧「再次提取」「删除」按钮，支持滚轮滚动。</summary>
     internal sealed class HistoryListView : ScrollableControl
     {
-        private const int PartNone = 0, PartExtract = 1;
+        private const int PartNone = 0, PartExtract = 1, PartDelete = 2;
 
         private readonly List<DownloadHistoryEntry> _entries = new List<DownloadHistoryEntry>();
         private readonly int _rowH;
@@ -89,6 +144,7 @@ namespace VideoGrab.UI
         private int _hoverPart;
 
         public event Action<string> ExtractRequested;
+        public event Action<string> DeleteRequested;
 
         public HistoryListView()
         {
@@ -97,7 +153,7 @@ namespace VideoGrab.UI
             AutoScroll = true;
             BackColor = Color.White;
             TabStop = false;
-            _rowH = Theme.S(78);
+            _rowH = Theme.S(90);
         }
 
         public int EntryCount
@@ -121,10 +177,32 @@ namespace VideoGrab.UI
             Invalidate();
         }
 
+        public void RemoveEntry(string url)
+        {
+            int idx = _entries.FindIndex(delegate(DownloadHistoryEntry e)
+            {
+                return string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase);
+            });
+            if (idx < 0) return;
+            _entries.RemoveAt(idx);
+            _hoverIndex = -1;
+            _hoverPart = PartNone;
+            Cursor = Cursors.Default;
+            AutoScrollMinSize = new Size(0, Math.Max(0, _entries.Count * _rowH + Theme.S(8)));
+            Invalidate();
+        }
+
+        private Rectangle DeleteRect(int i)
+        {
+            int w = Theme.S(64), h = Theme.S(34);
+            return new Rectangle(CW - Theme.S(20) - w, i * _rowH + (_rowH - h) / 2, w, h);
+        }
+
         private Rectangle BtnRect(int i)
         {
-            int w = Theme.S(104), h = Theme.S(34);
-            return new Rectangle(CW - Theme.S(24) - w, i * _rowH + (_rowH - h) / 2, w, h);
+            int w = Theme.S(96), h = Theme.S(34);
+            int right = DeleteRect(i).X - Theme.S(8);
+            return new Rectangle(right - w, i * _rowH + (_rowH - h) / 2, w, h);
         }
 
         private void HitTest(Point pt, out int index, out int part)
@@ -137,7 +215,8 @@ namespace VideoGrab.UI
             int i = cp.Y / _rowH;
             if (i < 0 || i >= _entries.Count) return;
             index = i;
-            if (BtnRect(i).Contains(cp)) part = PartExtract;
+            if (DeleteRect(i).Contains(cp)) part = PartDelete;
+            else if (BtnRect(i).Contains(cp)) part = PartExtract;
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -188,20 +267,36 @@ namespace VideoGrab.UI
 
             Rectangle btn = BtnRect(index);
             btn.Offset(0, top - index * _rowH);
+            Rectangle del = DeleteRect(index);
+            del.Offset(0, top - index * _rowH);
             int textX = Theme.S(24);
             int textW = Math.Max(Theme.S(80), btn.X - textX - Theme.S(20));
 
             Theme.Text(g, string.IsNullOrEmpty(entry.Title) ? entry.Url : entry.Title, Theme.F(10f, true),
-                new Rectangle(textX, top + Theme.S(12), textW, Theme.S(26)),
+                new Rectangle(textX, top + Theme.S(10), textW, Theme.S(26)),
                 Theme.TextPrimary, rowBg, Theme.LeftVC);
             Theme.Text(g, entry.Url ?? "", Theme.F(9f),
-                new Rectangle(textX, top + Theme.S(40), textW, Theme.S(22)),
+                new Rectangle(textX, top + Theme.S(36), textW, Theme.S(20)),
+                Theme.TextMuted, rowBg, Theme.LeftVC);
+            string timeText = string.IsNullOrWhiteSpace(entry.Time)
+                ? "下载时间：未知"
+                : "下载时间：" + entry.Time.Trim();
+            Theme.Text(g, timeText, Theme.F(8.5f),
+                new Rectangle(textX, top + Theme.S(58), textW, Theme.S(20)),
                 Theme.TextMuted, rowBg, Theme.LeftVC);
 
             bool hover = hoverPart == PartExtract;
             Color bg = hover ? Theme.PrimaryHover : Theme.Primary;
             Theme.FillRound(g, btn, Theme.SF(7), bg);
             Theme.Text(g, "再次提取", Theme.F(9.5f, true), btn, Color.White, bg, Theme.CenterVC);
+
+            bool hoverDel = hoverPart == PartDelete;
+            Color delBg = hoverDel ? Theme.Danger : Color.FromArgb(254, 242, 242);
+            Color delBorder = hoverDel ? Theme.Danger : Color.FromArgb(252, 165, 165);
+            Color delFg = hoverDel ? Color.White : Theme.Danger;
+            Theme.FillRound(g, del, Theme.SF(7), delBg);
+            Theme.DrawRound(g, del, Theme.SF(7), delBorder, 1f);
+            Theme.Text(g, "删除", Theme.F(9.5f, true), del, delFg, delBg, Theme.CenterVC);
         }
 
         protected override void OnScroll(ScrollEventArgs se)
@@ -225,7 +320,7 @@ namespace VideoGrab.UI
             {
                 _hoverIndex = idx;
                 _hoverPart = part;
-                Cursor = part == PartExtract ? Cursors.Hand : Cursors.Default;
+                Cursor = part == PartExtract || part == PartDelete ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
         }
@@ -248,10 +343,18 @@ namespace VideoGrab.UI
             if (e.Button != MouseButtons.Left) return;
             int idx, part;
             HitTest(e.Location, out idx, out part);
-            if (idx < 0 || part != PartExtract) return;
+            if (idx < 0 || part == PartNone) return;
             string url = _entries[idx].Url;
-            var h = ExtractRequested;
-            if (h != null) h(url);
+            if (part == PartExtract)
+            {
+                var h = ExtractRequested;
+                if (h != null) h(url);
+            }
+            else if (part == PartDelete)
+            {
+                var h = DeleteRequested;
+                if (h != null) h(url);
+            }
         }
     }
 }
