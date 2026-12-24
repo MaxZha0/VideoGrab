@@ -13,7 +13,7 @@ namespace VideoGrab.UI
         {
             "B站（哔哩哔哩）", "小红书", "抖音", "微博",
             "央视网", "新华网", "虎牙", "今日头条",
-            "Twitter（X）", "Pornhub"
+            "Twitter（X）", "Pornhub", "耳聆网"
         };
 
         private const int Cols = 4;

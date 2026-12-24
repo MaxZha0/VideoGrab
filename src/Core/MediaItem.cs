@@ -47,7 +47,7 @@ namespace VideoGrab.Core
 
         /// <summary>非 yt-dlp 的原生解析/下载引擎（如 "douyin"）；为空表示走 yt-dlp。</summary>
         public string NativeEngine { get; set; }
-        /// <summary>原生引擎对应的内容编号（用于输出文件名中的 [id]）。</summary>
+        /// <summary>原生引擎对应的内容编号（仅用于解析标识，不再拼接到输出文件名）。</summary>
         public string NativeId { get; set; }
 
         public TaskState State { get; set; }

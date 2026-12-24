@@ -32,6 +32,7 @@ namespace VideoGrab.UI
         private UpdatePage _updatePage;
         private HistoryPage _historyPage;
         private BrowserPluginPage _pluginPage;
+        private MattingPage _mattingPage;
 
         /// <summary>命令行 --download 传入的链接，窗口显示后自动提取并下载视频。</summary>
         public string PendingDownloadUrl { get; set; }
@@ -60,7 +61,11 @@ namespace VideoGrab.UI
             _linkPage = new LinkDownloadPage(_settings) { Dock = DockStyle.Fill };
             _host.Controls.Add(_linkPage);
 
-            FormClosing += delegate { _linkPage.Shutdown(); };
+            FormClosing += delegate
+            {
+                _linkPage.Shutdown();
+                if (_mattingPage != null) _mattingPage.Shutdown();
+            };
             Shown += delegate
             {
                 if (!string.IsNullOrWhiteSpace(PendingDownloadUrl))
@@ -107,6 +112,16 @@ namespace VideoGrab.UI
                 }
                 ShowPage("plugin");
                 _pluginPage.RefreshStatus();
+                return;
+            }
+            if (key == "matting")
+            {
+                if (_mattingPage == null)
+                {
+                    _mattingPage = new MattingPage(_settings) { Dock = DockStyle.Fill, Visible = false };
+                    _host.Controls.Add(_mattingPage);
+                }
+                ShowPage("matting");
                 return;
             }
             if (key == "history")
@@ -167,6 +182,7 @@ namespace VideoGrab.UI
                 if (_updatePage != null) _updatePage.Visible = key == "update";
                 if (_historyPage != null) _historyPage.Visible = key == "history";
                 if (_pluginPage != null) _pluginPage.Visible = key == "plugin";
+                if (_mattingPage != null) _mattingPage.Visible = key == "matting";
             }
             finally
             {

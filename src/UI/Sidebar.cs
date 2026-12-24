@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 namespace VideoGrab.UI
 {
-    /// <summary>左侧导航栏：顶部 3 个入口（链接下载 / 下载历史 / 浏览器插件）+ 底部检查更新 / 设置 + 用户信息。</summary>
+    /// <summary>左侧导航栏：顶部入口（链接下载 / 下载历史 / 浏览器插件 / 视频抠像）+ 底部检查更新 / 设置 + 用户信息。</summary>
     public sealed class Sidebar : Control
     {
         private sealed class Entry
@@ -38,6 +38,7 @@ namespace VideoGrab.UI
             _top.Add(new Entry { Key = "link", Title = "链接下载", Icon = IconKind.Download });
             _top.Add(new Entry { Key = "history", Title = "下载历史", Icon = IconKind.Playlist });
             _top.Add(new Entry { Key = "plugin", Title = "浏览器插件", Icon = IconKind.Globe });
+            _top.Add(new Entry { Key = "matting", Title = "视频抠像", Icon = IconKind.Video });
 
             _bottom.Add(new Entry { Key = "update", Title = "检查更新", Icon = IconKind.Refresh });
             _bottom.Add(new Entry { Key = "settings", Title = "设置", Icon = IconKind.Gear });

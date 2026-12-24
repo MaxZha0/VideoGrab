@@ -260,6 +260,11 @@ namespace VideoGrab.Core
             {
                 return await Xinhua.ResolveAsync(url, st, ct).ConfigureAwait(false);
             }
+            // 耳聆网页面有加速乐安全检查，yt-dlp 会被 521 拦截；原生解析只取试听 MP3
+            if (Ear0.IsEar0Url(url))
+            {
+                return await Ear0.ResolveAsync(url, st, ct).ConfigureAwait(false);
+            }
             // 小红书：/discovery/item/ 与 xhslink 短链统一转成 yt-dlp 能识别的 /explore/<id>
             if (Xiaohongshu.IsXhsUrl(url))
             {

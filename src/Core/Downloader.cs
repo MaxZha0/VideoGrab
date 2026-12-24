@@ -19,7 +19,8 @@ namespace VideoGrab.Core
             if (item.Kind == MediaKind.Image)
                 return await DownloadImageAsync(item, st, prog, ct).ConfigureAwait(false);
             if (!string.IsNullOrEmpty(item.DirectUrl) &&
-                (item.NativeEngine == Douyin.EngineName || item.NativeEngine == Xinhua.EngineName))
+                (item.NativeEngine == Douyin.EngineName || item.NativeEngine == Xinhua.EngineName ||
+                 item.NativeEngine == Ear0.EngineName))
                 return await DownloadNativeAsync(item, st, prog, ct).ConfigureAwait(false);
             return await DownloadWithYtDlpAsync(item, st, prog, ct).ConfigureAwait(false);
         }
@@ -40,7 +41,7 @@ namespace VideoGrab.Core
             return http;
         }
 
-        /// <summary>原生直链下载（抖音 / 新华网）：直连无水印或文章内嵌 mp4；音频行先下视频再用 ffmpeg 转 mp3。</summary>
+        /// <summary>原生直链下载（抖音 / 新华网 / 耳聆网）：直连无水印视频、文章内嵌 mp4 或耳聆网试听 MP3；视频类音频行先下视频再用 ffmpeg 转 mp3。</summary>
         private static async Task<string> DownloadNativeAsync(MediaItem item, AppSettings st, IProgress<DownloadProgress> prog, CancellationToken ct, bool proxyRetriedArg = false)
         {
             string saveDir = st.SavePath;
@@ -52,16 +53,29 @@ namespace VideoGrab.Core
             {
                 throw new Exception("无法创建保存目录：" + saveDir + "（" + ex.Message + "）");
             }
-            string baseName = SafeName(item.Title);
-            if (!string.IsNullOrEmpty(item.NativeId)) baseName += " [" + item.NativeId + "]";
+            bool isEar0 = item.NativeEngine == Ear0.EngineName;
             bool audio = item.Kind == MediaKind.Audio;
-            string targetPath = audio
-                ? Path.Combine(saveDir, baseName + "_音频.mp4")
-                : Path.Combine(saveDir, baseName + ".mp4");
+            string baseName = UniqueBaseName(saveDir, SafeName(item.Title), delegate(string c)
+            {
+                if (isEar0) return File.Exists(Path.Combine(saveDir, c + ".mp3"));
+                if (audio)
+                    return File.Exists(Path.Combine(saveDir, c + "_音频.mp3")) ||
+                           File.Exists(Path.Combine(saveDir, c + "_音频.mp4"));
+                return File.Exists(Path.Combine(saveDir, c + ".mp4"));
+            });
+            string targetPath;
+            if (isEar0)
+                targetPath = Path.Combine(saveDir, baseName + ".mp3");
+            else if (audio)
+                targetPath = Path.Combine(saveDir, baseName + "_音频.mp4");
+            else
+                targetPath = Path.Combine(saveDir, baseName + ".mp4");
 
             bool isDouyin = item.NativeEngine == Douyin.EngineName;
-            string nativeUa = isDouyin ? Douyin.MobileUserAgent : Xinhua.DesktopUserAgent;
-            string nativeReferer = isDouyin ? "https://www.douyin.com/" : (item.SourceUrl ?? "");
+            string nativeUa = isEar0 ? Ear0.DesktopUserAgent : (isDouyin ? Douyin.MobileUserAgent : Xinhua.DesktopUserAgent);
+            string nativeReferer = isEar0
+                ? "https://www.ear0.com/"
+                : (isDouyin ? "https://www.douyin.com/" : (item.SourceUrl ?? ""));
             bool usesProxy = ProxyResolver.UsesProxy(st);
             bool proxyRetried = proxyRetriedArg;
             try
@@ -71,7 +85,7 @@ namespace VideoGrab.Core
                 using (var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                 {
                     if (!resp.IsSuccessStatusCode)
-                        throw new Exception("视频下载失败：HTTP " + (int)resp.StatusCode + "（直链可能已过期，请重新提取）");
+                        throw new Exception((isEar0 ? "音频" : "视频") + "下载失败：HTTP " + (int)resp.StatusCode + "（直链可能已过期，请重新提取）");
                     long total = resp.Content.Headers.ContentLength ?? -1;
                     using (Stream src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
                     using (var fs = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
@@ -117,7 +131,7 @@ namespace VideoGrab.Core
                 return await DownloadNativeAsync(item, direct, prog, ct, true).ConfigureAwait(false);
             }
 
-            if (!audio) return targetPath;
+            if (!audio || isEar0) return targetPath;
 
             string ff = YtDlp.FindFfmpeg(st);
             if (ff == null) return targetPath; // 无 ffmpeg 时保留 mp4（音轨已包含其中）
@@ -164,10 +178,18 @@ namespace VideoGrab.Core
                 a.Add("--progress-template");
                 a.Add(YtDlp.Q("download:SGPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s"));
                 a.Add("-P"); a.Add(YtDlp.Q(saveDir));
+                // 同名文件已存在时在标题后追加 (1)、(2)…，避免第二次下载被当成已下载或覆盖
+                string baseName = UniqueBaseName(saveDir, SafeName(item.Title, 80), delegate(string c)
+                {
+                    return item.Kind == MediaKind.Audio
+                        ? HasFilePrefix(saveDir, c + "_音频.")
+                        : HasFilePrefix(saveDir, c + ".");
+                });
+                string literalBase = EscapeYtDlpTemplate(baseName);
                 // 音频使用独立命名，避免 -x 提取后删除与同名视频任务的输出文件互相踩踏
                 string outTemplate = item.Kind == MediaKind.Audio
-                    ? "%(title).80s [%(id)s]_音频.%(ext)s"
-                    : "%(title).80s [%(id)s].%(ext)s";
+                    ? literalBase + "_音频.%(ext)s"
+                    : literalBase + ".%(ext)s";
                 a.Add("-o"); a.Add(YtDlp.Q(outTemplate));
 
                 if (item.Kind == MediaKind.Audio)
@@ -298,7 +320,11 @@ namespace VideoGrab.Core
                     string ext = ExtFromContentType(resp.Content.Headers.ContentType != null ? resp.Content.Headers.ContentType.MediaType : null);
                     if (ext == null) ext = ExtFromUrl(item.DirectUrl);
                     if (ext == null) ext = "jpg";
-                    string fileName = SafeName(item.Title) + "_封面." + ext;
+                    string coverBase = UniqueBaseName(saveDir, SafeName(item.Title), delegate(string c)
+                    {
+                        return HasFilePrefix(saveDir, c + "_封面.");
+                    });
+                    string fileName = coverBase + "_封面." + ext;
                     string path = Path.Combine(saveDir, fileName);
                     using (Stream src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
                     using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
@@ -420,13 +446,46 @@ namespace VideoGrab.Core
 
         public static string SafeName(string title)
         {
+            return SafeName(title, 60);
+        }
+
+        public static string SafeName(string title, int maxLength)
+        {
             if (string.IsNullOrWhiteSpace(title)) title = "未命名";
             char[] invalid = Path.GetInvalidFileNameChars();
             var sb = new StringBuilder();
             foreach (char c in title) sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
             string s = sb.ToString().Trim().TrimEnd('.');
-            if (s.Length > 60) s = s.Substring(0, 60).Trim();
+            if (s.Length > maxLength) s = s.Substring(0, maxLength).Trim();
             return s.Length == 0 ? "未命名" : s;
+        }
+
+        /// <summary>同名输出已存在时，依次尝试 “标题 (1)”“标题 (2)”…。</summary>
+        private static string UniqueBaseName(string dir, string baseName, Func<string, bool> exists)
+        {
+            string candidate = baseName;
+            for (int i = 1; exists(candidate); i++)
+                candidate = baseName + " (" + i + ")";
+            return candidate;
+        }
+
+        private static bool HasFilePrefix(string dir, string prefix)
+        {
+            try
+            {
+                foreach (string path in Directory.EnumerateFiles(dir))
+                {
+                    if (Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static string EscapeYtDlpTemplate(string value)
+        {
+            return (value ?? "").Replace("%", "%%");
         }
     }
 }
